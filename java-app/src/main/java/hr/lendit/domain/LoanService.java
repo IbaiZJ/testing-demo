@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class LoanService {
 
+    /** A borrower who already has this many active loans cannot lend another item. */
     public static final int MAX_ACTIVE_LOANS = 3;
 
     private final ItemRepository items;
