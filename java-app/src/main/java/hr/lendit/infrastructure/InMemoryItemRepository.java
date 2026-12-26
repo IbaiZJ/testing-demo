@@ -1,0 +1,32 @@
+package hr.lendit.infrastructure;
+
+import hr.lendit.domain.Item;
+import hr.lendit.domain.ItemRepository;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public class InMemoryItemRepository implements ItemRepository {
+
+    private final Map<Long, Item> items = new ConcurrentHashMap<>();
+    private final AtomicLong nextId = new AtomicLong();
+
+    @Override public Optional<Item> findById(long id) { return Optional.ofNullable(items.get(id)); }
+
+    @Override public List<Item> findAll() {
+        return items.values().stream().sorted(Comparator.comparingLong(Item::id)).toList();
+    }
+
+    @Override public Item add(String name) {
+        Item item = new Item(nextId.incrementAndGet(), name, true);
+        items.put(item.id(), item);
+        return item;
+    }
+
+    @Override public void update(Item item) { items.put(item.id(), item); }
+}
