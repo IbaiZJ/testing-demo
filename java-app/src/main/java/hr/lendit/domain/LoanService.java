@@ -29,7 +29,7 @@ public class LoanService {
         if (!item.available()) {
             throw new RuleViolationException("Item is already lent out.");
         }
-        if (loans.countActiveByBorrower(borrower) >= MAX_ACTIVE_LOANS) {
+        if (loans.countActiveByBorrower(borrower) > MAX_ACTIVE_LOANS) {
             throw new RuleViolationException(borrower + " already has " + MAX_ACTIVE_LOANS + " active loans.");
         }
 
