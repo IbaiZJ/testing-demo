@@ -23,6 +23,10 @@ LABEL org.opencontainers.image.version=${APP_VERSION} \
       org.opencontainers.image.description="LendIt, sample application for automated testing"
 WORKDIR /app
 
+# The base image can be older than the latest security fixes of its packages.
+# APP_VERSION changes with every commit, so this step is never taken from an old cache.
+RUN apk upgrade --no-cache
+
 RUN addgroup -S app && adduser -S -H -G app app
 
 COPY --from=build /build/target/*.jar app.jar
