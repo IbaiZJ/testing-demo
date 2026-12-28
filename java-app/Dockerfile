@@ -16,14 +16,14 @@ RUN --mount=type=cache,target=/root/.m2 \
     mvn -B -ntp package -DskipTests
 
 ############ Stage 2: runtime ############
-FROM eclipse-temurin:21-jre AS final
+FROM eclipse-temurin:21-jre-alpine AS final
 ARG APP_VERSION=0.0.0
 LABEL org.opencontainers.image.version=${APP_VERSION} \
       org.opencontainers.image.source="https://github.com/IbaiZJ/testing-demo" \
       org.opencontainers.image.description="LendIt, sample application for automated testing"
 WORKDIR /app
 
-RUN groupadd --system app && useradd --system --gid app --no-create-home app
+RUN addgroup -S app && adduser -S -H -G app app
 
 COPY --from=build /build/target/*.jar app.jar
 
