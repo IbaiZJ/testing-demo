@@ -2,8 +2,7 @@ name: java-ci
 
 on:
   push:
-    branches: [main]
-    tags: ["v*"]
+    branches: [main]                 # tags are handled by release.yml, which does not build anything
   pull_request:
   workflow_dispatch:
 
@@ -93,7 +92,7 @@ jobs:
         with:
           context: ./java-app
           file: ./java-app/Dockerfile
-          build-args: APP_VERSION=${{ github.ref_name }}
+          build-args: APP_VERSION=${{ github.sha }}   # the commit, because the version is decided later
           load: true                  # load the image into the runner's Docker, do not push yet
           tags: ${{ env.IMAGE }}:${{ github.sha }}
           cache-from: type=gha
@@ -125,6 +124,13 @@ jobs:
       - name: UI tests
         run: ./mvnw -B -ntp test -Dgroups=ui
 
+      - name: Scan the image (fail on fixable HIGH/CRITICAL vulnerabilities)
+        run: >
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
+          aquasec/trivy:0.76.1 image
+          --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
+          "$IMAGE:$GITHUB_SHA"
+
       - name: Show the container log on failure
         if: failure()
         run: docker logs lendit
@@ -147,15 +153,51 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Push the tested image
+      - name: Push the tested image (identified by the commit)
         if: github.event_name != 'pull_request'
+        run: docker push "$IMAGE:$GITHUB_SHA"
+
+  # ---------------------------------------------------------------- 4) names of the dev channel
+  publish-test:
+    name: publish dev image
+    needs: e2e
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: test
+    permissions:
+      contents: read
+      packages: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0              # version.sh needs the tags
+
+      - name: Compute the version
+        id: v
+        run: .github/scripts/version.sh >> "$GITHUB_OUTPUT"
+
+      - name: Compute the (lowercase) image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}/lendit-java" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Without --prefer-index=false, Docker puts the image inside a new index and the digest changes
+      - name: Add the dev names to the tested image (no rebuild)
+        env:
+          VERSION: ${{ steps.v.outputs.VERSION }}
         run: |
-          docker push "$IMAGE:$GITHUB_SHA"
-          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            VERSION="${GITHUB_REF_NAME#v}"            # git tag v0.2.0 -> image tag 0.2.0
-            docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:$VERSION"
-            docker push "$IMAGE:$VERSION"
-          elif [ "$GITHUB_REF_NAME" = "main" ]; then
-            docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:main"
-            docker push "$IMAGE:main"
-          fi
+          docker buildx imagetools create --prefer-index=false \
+            --tag "$IMAGE:$VERSION" --tag "$IMAGE:dev" "$IMAGE:$GITHUB_SHA"
+          for tag in "$GITHUB_SHA" "$VERSION" dev; do
+            digest="$(docker buildx imagetools inspect "$IMAGE:$tag" --format '{{.Manifest.Digest}}')"
+            echo "- \`$tag\`: \`$digest\`" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
