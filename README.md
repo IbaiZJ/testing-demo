@@ -30,4 +30,16 @@ docker run -d --name lendit -p 8080:8080 lendit:local
 BASE_URL=http://localhost:8080 ./mvnw test -Dgroups=e2e
 ```
 
-The pipeline runs the four levels on every pull request, and publishes the image from `main` and from `v*` tags only when all of them pass.
+The pipeline runs the four levels and scans the image for vulnerabilities on every pull request.
+
+## Published versions
+
+The published image is built and tested once, in `main`. After that it only receives new names, so the digest is the same in every channel.
+
+| Channel | Created by | Tags in GHCR | Tags in Docker Hub |
+|---------|------------|--------------|--------------------|
+| dev | Push to `main` | `0.3.0-dev.N`, `dev` | - |
+| rc | Git tag `v0.3.0-rc.1` | `0.3.0-rc.1`, `rc` | - |
+| release | Git tag `v0.3.0`, after a manual approval | `0.3.0`, `0.3`, `0`, `latest` | The same |
+
+Images: [GHCR](https://github.com/IbaiZJ/testing-demo/pkgs/container/testing-demo%2Flendit-java) and [Docker Hub](https://hub.docker.com/r/ibaizj/lendit).
